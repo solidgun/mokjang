@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f6f5e">
+<title>우리들</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+  body { margin:0; font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif; background:#f6f4ef; color:#222;
+         min-height:100vh; display:flex; align-items:center; justify-content:center; text-align:center; }
+  main { padding:24px; max-width:340px; }
+  img { width:96px; height:96px; }
+  h1 { font-size:22px; margin:12px 0 4px; }
+  p { color:#6b6b6b; line-height:1.6; margin:8px 0; }
+  button, a.btn { display:block; width:100%; box-sizing:border-box; margin:12px 0 0; padding:14px; border-radius:10px;
+         font-size:16px; text-decoration:none; border:0; }
+  .main { background:#2f6f5e; color:#fff; }
+  .sub { background:#fff; color:#2f6f5e; border:1px solid #e3ded3; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img src="icon-192.png" alt="">
+  <h1>우리들</h1>
+
+  <section id="install" hidden>
+    <p>홈 화면에 설치하면 앱처럼 열립니다.</p>
+    <button id="installBtn" class="main" hidden>앱 설치</button>
+    <p id="manual">크롬 오른쪽 위 <b>⋮</b> 메뉴에서<br><b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누르세요.</p>
+    <a class="btn sub" id="openLink">설치 없이 열기</a>
+  </section>
+
+  <section id="offline" hidden>
+    <p>인터넷 연결을 확인해 주세요.<br>연결되면 바로 열립니다.</p>
+    <button id="retry" class="main">다시 시도</button>
+  </section>
+
+  <section id="going" hidden>
+    <p>여는 중…</p>
+  </section>
+</main>
+<script>
+  // 교인관리 웹앱 주소 (deploy/설정.json 의 deploymentId 와 같아야 함 — 테스트가 확인)
+  var APP_URL = 'https://script.google.com/macros/s/AKfycbzzk1rSHurzIr6mXGIizogrf0xKwagPLnvmHbYSjiMdgOlTjk70FbCAaXDRRNqY8tVDqw/exec';
+
+  var $ = function (id) { return document.getElementById(id); };
+  function show(id) { ['install', 'offline', 'going'].forEach(function (s) { $(s).hidden = s !== id; }); }
+  function isApp() {
+    return window.matchMedia('(display-mode: standalone)').matches ||
+           window.matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+  }
+  function go() {
+    if (!navigator.onLine) return show('offline');
+    show('going');
+    location.replace(APP_URL);
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+
+  $('openLink').href = APP_URL;
+  $('retry').onclick = go;
+  window.addEventListener('online', function () { if (isApp()) go(); });
+
+  var prompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    prompt = e;
+    $('installBtn').hidden = false;
+    $('manual').hidden = true;
+  });
+  $('installBtn').onclick = function () {
+    if (!prompt) return;
+    prompt.prompt();
+    prompt.userChoice.then(function () { prompt = null; $('installBtn').hidden = true; });
+  };
+  window.addEventListener('appinstalled', function () {
+    $('installBtn').hidden = true;
+    $('manual').hidden = false;
+    $('manual').innerHTML = '설치했습니다. 홈 화면의 <b>우리들</b> 아이콘으로 여세요.';
+  });
+
+  if (isApp()) go(); else show('install');
+</script>
+</body>
+</html>
