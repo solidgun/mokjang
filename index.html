@@ -4,65 +4,104 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#2f6f5e">
+<meta name="referrer" content="no-referrer">
 <title>우리들</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
-  body { margin:0; font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif; background:#f6f4ef; color:#222;
-         min-height:100vh; display:flex; align-items:center; justify-content:center; text-align:center; }
-  main { padding:24px; max-width:340px; }
+  html, body { margin:0; height:100%; }
+  body { font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif; background:#f6f4ef; color:#222; }
+  main { min-height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+         padding:24px; box-sizing:border-box; max-width:380px; margin:0 auto; }
   img { width:96px; height:96px; }
   h1 { font-size:22px; margin:12px 0 4px; }
   p { color:#6b6b6b; line-height:1.6; margin:8px 0; }
-  button, a.btn { display:block; width:100%; box-sizing:border-box; margin:12px 0 0; padding:14px; border-radius:10px;
-         font-size:16px; text-decoration:none; border:0; }
+  input { width:100%; box-sizing:border-box; margin:12px 0 0; padding:13px; border-radius:10px; border:1px solid #e3ded3; font-size:16px; }
+  button { display:block; width:100%; box-sizing:border-box; margin:12px 0 0; padding:14px; border-radius:10px; font-size:16px; border:0; }
   .main { background:#2f6f5e; color:#fff; }
   .sub { background:#fff; color:#2f6f5e; border:1px solid #e3ded3; }
+  .err { color:#b4472f; min-height:1.6em; }
+  section { width:100%; }
+  #app { position:fixed; inset:0; width:100%; height:100%; border:0; background:#f6f4ef; }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
-<main>
+<main id="box">
   <img src="icon-192.png" alt="">
   <h1>우리들</h1>
 
+  <form id="setup" hidden>
+    <p>기기 등록 링크로 열거나,<br>비밀키를 붙여넣어 주세요.</p>
+    <input id="keyIn" type="password" placeholder="비밀키" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <button type="submit" class="main">등록하고 열기</button>
+    <p class="err" id="err"></p>
+  </form>
+
   <section id="install" hidden>
     <p>홈 화면에 설치하면 앱처럼 열립니다.</p>
-    <button id="installBtn" class="main" hidden>앱 설치</button>
+    <button id="installBtn" class="main" type="button" hidden>앱 설치</button>
     <p id="manual">크롬 오른쪽 위 <b>⋮</b> 메뉴에서<br><b>앱 설치</b> 또는 <b>홈 화면에 추가</b>를 누르세요.</p>
-    <a class="btn sub" id="openLink">설치 없이 열기</a>
+    <button id="openBtn" class="sub" type="button">설치 없이 열기</button>
   </section>
 
   <section id="offline" hidden>
     <p>인터넷 연결을 확인해 주세요.<br>연결되면 바로 열립니다.</p>
-    <button id="retry" class="main">다시 시도</button>
+    <button id="retry" class="main" type="button">다시 시도</button>
   </section>
 
   <section id="going" hidden>
     <p>여는 중…</p>
   </section>
 </main>
+<iframe id="app" title="우리들" hidden allow="clipboard-read; clipboard-write; geolocation; fullscreen"></iframe>
 <script>
   // 교인관리 웹앱 주소 (deploy/설정.json 의 deploymentId 와 같아야 함 — 테스트가 확인)
+  // 비밀키는 여기 적지 않고 기기에만 저장한다(묵상 앱과 섞이지 않게 저장 이름을 따로 둔다).
   var APP_URL = 'https://script.google.com/macros/s/AKfycbzzk1rSHurzIr6mXGIizogrf0xKwagPLnvmHbYSjiMdgOlTjk70FbCAaXDRRNqY8tVDqw/exec';
+  var STORE = 'woorideul-key';
+  var KEY_RE = /^[A-Za-z0-9]{32,64}$/;
 
   var $ = function (id) { return document.getElementById(id); };
-  function show(id) { ['install', 'offline', 'going'].forEach(function (s) { $(s).hidden = s !== id; }); }
+  function show(id) { ['setup', 'install', 'offline', 'going'].forEach(function (s) { $(s).hidden = s !== id; }); }
   function isApp() {
     return window.matchMedia('(display-mode: standalone)').matches ||
            window.matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
   }
-  function go() {
+  function getKey() { try { return localStorage.getItem(STORE) || ''; } catch (e) { return ''; } }
+  function setKey(k) { try { localStorage.setItem(STORE, k); } catch (e) {} }
+
+  // 등록 링크(#k=...)로 열면 키를 저장하고 주소에서 지운다. #reset 은 이 기기의 키를 지운다.
+  var h = location.hash.slice(1);
+  if (h === 'reset') { try { localStorage.removeItem(STORE); } catch (e) {} }
+  var m = /(?:^|&)k=([^&]+)/.exec(h);
+  if (m && KEY_RE.test(decodeURIComponent(m[1]))) setKey(decodeURIComponent(m[1]));
+  if (h) history.replaceState(null, '', location.pathname + location.search);
+
+  var opened = false;
+  function open() {
+    var k = getKey();
+    if (!k) return show('setup');
     if (!navigator.onLine) return show('offline');
     show('going');
-    location.replace(APP_URL);
+    opened = true;
+    $('app').src = APP_URL + '?k=' + encodeURIComponent(k);
+    $('app').hidden = false;
+    $('box').hidden = true;
   }
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
-
-  $('openLink').href = APP_URL;
-  $('retry').onclick = go;
-  window.addEventListener('online', function () { if (isApp()) go(); });
+  $('setup').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('keyIn').value.trim();
+    var mm = /k=([A-Za-z0-9]+)/.exec(v); if (mm) v = mm[1]; // 링크 전체를 붙여넣어도 된다
+    if (!KEY_RE.test(v)) { $('err').textContent = '비밀키 형식이 맞지 않습니다.'; return; }
+    setKey(v);
+    $('keyIn').value = '';
+    if (isApp()) open(); else show('install');
+  });
+  $('openBtn').onclick = open;
+  $('retry').onclick = open;
+  window.addEventListener('online', function () { if (!opened && getKey() && isApp()) open(); });
 
   var prompt = null;
   window.addEventListener('beforeinstallprompt', function (e) {
@@ -82,7 +121,11 @@
     $('manual').innerHTML = '설치했습니다. 홈 화면의 <b>우리들</b> 아이콘으로 여세요.';
   });
 
-  if (isApp()) go(); else show('install');
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+
+  if (!getKey()) show('setup');
+  else if (isApp()) open();
+  else show('install');
 </script>
 </body>
 </html>
